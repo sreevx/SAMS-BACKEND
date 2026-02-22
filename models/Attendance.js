@@ -49,7 +49,7 @@ const attendanceSchema = new mongoose.Schema({
     default: 'system',
   },
   overrideReason: { type: String },
-overriddenBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+overiddenBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 }, { timestamps: true });
 
 // Compound unique index — one attendance record per student per session

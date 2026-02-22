@@ -3,6 +3,7 @@ const Class = require('../models/Class');
 const Attendance = require('../models/Attendance');
 const { v4: uuidv4 } = require('uuid');
 const rotateToken = require('../utils/tokenHelper');
+const User = require('../models/User');
 
 
 // POST /api/sessions/start
@@ -135,6 +136,18 @@ const closeSession = async (req, res) => {
       status: 'present',
     });
     const totalCount = await Attendance.countDocuments({ sessionId: session._id });
+    // Reset streak for absent students
+const absentRecords = await Attendance.find({
+  sessionId: session._id,
+  status: 'absent',
+});
+
+for (let record of absentRecords) {
+  await User.findByIdAndUpdate(record.studentId, {
+    'attendanceStreak.current': 0,
+    'attendanceStreak.lastUpdated': new Date(),
+  });
+}
 
     console.log(`🔒 Session closed — ${presentCount}/${totalCount} present`);
 

@@ -1,10 +1,36 @@
 const express = require('express');
 const router = express.Router();
-const { getDashboard, getClassSummary, getStudentSummary } = require('../controllers/analyticsController');
-const { verifyToken, requireRole } = require('../middleware/auth');
 
-router.get('/dashboard', verifyToken, requireRole('admin', 'hod'), getDashboard);
-router.get('/class/:classId/summary', verifyToken, requireRole('admin', 'hod', 'professor'), getClassSummary);
-router.get('/student/:studentId/summary', verifyToken, getStudentSummary);
+const {
+  getDashboard,
+  getClassSummary,
+  getStudentSummary
+} = require('../controllers/analyticsController');
+
+const { protect, authorize } = require('../middleware/auth');
+
+
+// Admin & HOD dashboard
+router.get(
+  '/dashboard',
+  protect,
+  authorize('admin', 'hod'),
+  getDashboard
+);
+
+// Class summary
+router.get(
+  '/class/:classId/summary',
+  protect,
+  authorize('admin', 'hod', 'professor'),
+  getClassSummary
+);
+
+// Student summary (any authenticated user)
+router.get(
+  '/student/:studentId/summary',
+  protect,
+  getStudentSummary
+);
 
 module.exports = router;
