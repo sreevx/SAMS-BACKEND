@@ -156,7 +156,7 @@ export default function AdminDashboard() {
             {activeTab === "Users"    && <UsersTab />}
             {activeTab === "Classes"  && <ClassesTab />}
             {activeTab === "Devices"  && data && <DevicesTab data={data.devices} onRefresh={fetchDashboard} />}
-            {activeTab === "Sessions" && data && <SessionsTab data={data.today} />}
+            {activeTab === "Sessions" && data && <SessionsTab data={data.today} onRefresh={fetchDashboard} />}
             {activeTab === "At-Risk"  && data && <AtRiskTab students={data.atRiskStudents} />}
           </>
         )}
@@ -680,15 +680,69 @@ function DevicesTab({ data, onRefresh }) {
 /* ────────────────────────────────────────────────────────────────────
    Sessions Tab
 ──────────────────────────────────────────────────────────────────── */
-function SessionsTab({ data }) {
+function SessionsTab({ data, onRefresh }) {
+  const [classes,         setClasses]         = useState([]);
+  const [startingSession, setStartingSession] = useState(null);
+  const [sessionMsg,      setSessionMsg]      = useState({ id: null, msg: "", type: "" });
+
+  useEffect(() => {
+    API.get("/classes").then(r => setClasses(r.data.data || [])).catch(() => {});
+  }, []);
+
+  const startSession = async (cls) => {
+    setStartingSession(cls._id);
+    setSessionMsg({ id: cls._id, msg: "", type: "" });
+    try {
+      await API.post("/sessions/start", { classId: cls._id, periodNumber: 1 });
+      setSessionMsg({ id: cls._id, msg: "✅ Session started!", type: "success" });
+      setTimeout(() => { setSessionMsg({ id: null, msg: "", type: "" }); onRefresh?.(); }, 2000);
+    } catch (err) {
+      setSessionMsg({ id: cls._id, msg: err.response?.data?.message || "Failed", type: "error" });
+    }
+    setStartingSession(null);
+  };
+
+  const activeSessions = (data.sessions || []).filter(s => s.status === "active");
+  const activeClassIds = activeSessions.map(s => s.classId?._id);
+
   return (
     <>
       <div style={grid(3)}>
-        <StatCard title="Total Sessions"   value={data.totalSessions}             icon="📋" accent="blue" />
-        <StatCard title="Active Now"        value={data.activeSessions}            icon="🔴" accent="green" />
-        <StatCard title="Attendance Rate"  value={`${data.attendancePercentage}%`} icon="📊" accent="yellow" />
+        <StatCard title="Total Sessions"  value={data.totalSessions}             icon="📋" accent="blue" />
+        <StatCard title="Active Now"       value={data.activeSessions}            icon="🔴" accent="green" />
+        <StatCard title="Attendance Rate" value={`${data.attendancePercentage}%`} icon="📊" accent="yellow" />
       </div>
-      <div style={{ marginTop: 20 }}>
+
+      <div style={{ marginTop: 20, marginBottom: 20 }}>
+        <SectionTitle>Start a Session</SectionTitle>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {classes.map(cls => {
+            const isActive  = activeClassIds.includes(cls._id);
+            const isLoading = startingSession === cls._id;
+            const msg       = sessionMsg.id === cls._id ? sessionMsg : null;
+            return (
+              <div key={cls._id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", background: "var(--surface)", border: `1px solid ${isActive ? "var(--success-border)" : "var(--border)"}`, borderRadius: "var(--radius-md)" }}>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>{cls.subject}</div>
+                  <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{cls.subjectCode} · {cls.department}</div>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  {msg?.msg && <span style={{ fontSize: 12, color: msg.type === "success" ? "var(--success)" : "var(--danger)" }}>{msg.msg}</span>}
+                  {isActive
+                    ? <Badge label="Active" variant="green" />
+                    : <button onClick={() => startSession(cls)} disabled={isLoading}
+                        style={{ padding: "7px 16px", fontSize: 12, fontWeight: 600, borderRadius: "var(--radius-sm)", background: isLoading ? "var(--border)" : "var(--accent)", color: isLoading ? "var(--text-muted)" : "#fff", border: "none", cursor: isLoading ? "not-allowed" : "pointer" }}>
+                        {isLoading ? "Starting…" : "▶ Start"}
+                      </button>
+                  }
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div>
         <SectionTitle>Today's Sessions</SectionTitle>
         <Table
           headers={["Subject", "Code", "Period", "Status", "Started"]}

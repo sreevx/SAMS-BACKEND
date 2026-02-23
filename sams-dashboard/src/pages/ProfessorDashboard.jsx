@@ -17,6 +17,8 @@ export default function ProfessorDashboard() {
   const [overrideModal, setOverrideModal] = useState(null);
   const [overrideForm,  setOverrideForm]  = useState({ status: "present", reason: "" });
   const [overrideMsg,   setOverrideMsg]   = useState("");
+  const [startingSession, setStartingSession] = useState(false);
+  const [sessionMsg,    setSessionMsg]    = useState("");
 
   useEffect(() => { fetchAll(); }, []);
 
@@ -38,6 +40,24 @@ export default function ProfessorDashboard() {
       const res = await API.get(`/analytics/class/${classId}/summary`);
       setClassSummary(res.data.data);
     } catch { }
+  };
+
+  const startSession = async (cls) => {
+    setStartingSession(true);
+    setSessionMsg("");
+    try {
+      await API.post("/sessions/start", {
+        classId:      cls._id,
+        periodNumber: 1,
+      });
+      setSessionMsg("success");
+      await fetchAll();
+      fetchClassSummary(cls._id);
+      setTimeout(() => setSessionMsg(""), 3000);
+    } catch (err) {
+      setSessionMsg(err.response?.data?.message || "Failed to start session");
+    }
+    setStartingSession(false);
   };
 
   const handleClassSelect = (cls) => {
@@ -77,7 +97,10 @@ export default function ProfessorDashboard() {
         {activeTab === "Class Detail" && selectedClass && (
           <ClassDetailTab cls={selectedClass} summary={classSummary} activeSession={activeSession}
             onOverride={(sessionId, studentId, studentName) => { setOverrideModal({ sessionId, studentId, studentName }); setOverrideForm({ status: "present", reason: "" }); }}
-            onRefresh={() => fetchClassSummary(selectedClass._id)} />
+            onRefresh={() => { fetchAll(); fetchClassSummary(selectedClass._id); }}
+            onStartSession={() => startSession(selectedClass)}
+            startingSession={startingSession}
+            sessionMsg={sessionMsg} />
         )}
         {overrideModal && (
           <OverrideModal modal={overrideModal} form={overrideForm} setForm={setOverrideForm}
@@ -235,14 +258,14 @@ function AnalyticsTab({ classes }) {
 }
 
 /* ── Class Detail ──────────────────────────────────────────────────── */
-function ClassDetailTab({ cls, summary, activeSession, onOverride, onRefresh }) {
+function ClassDetailTab({ cls, summary, activeSession, onOverride, onRefresh, onStartSession, startingSession, sessionMsg }) {
   if (!summary) return <Loader />;
   const { class: classInfo, studentStats, atRiskStudents } = summary;
   const chartData = studentStats.map(s => ({ name: s.name?.split(" ")[0], attendance: s.percentage }));
 
   return (
     <>
-      {activeSession && (
+      {activeSession ? (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", marginBottom: 20, background: "var(--success-light)", border: "1px solid var(--success-border)", borderRadius: "var(--radius-md)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--success)" }}>
             <span style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--success)", display: "inline-block" }} />
@@ -252,9 +275,35 @@ function ClassDetailTab({ cls, summary, activeSession, onOverride, onRefresh }) 
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <CloseSessionButton
               sessionId={activeSession._id}
-              onClosed={() => { fetchAll(); if (selectedClass) fetchClassSummary(selectedClass._id); }}
+              onClosed={onRefresh}
             />
             <button onClick={onRefresh} style={{ padding: "6px 14px", fontSize: 12, borderRadius: "var(--radius-sm)", background: "var(--surface)", border: "1px solid var(--border)", cursor: "pointer" }}>↻ Refresh</button>
+          </div>
+        </div>
+      ) : (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", marginBottom: 20, background: "#F8FAFC", border: "1px solid var(--border)", borderRadius: "var(--radius-md)" }}>
+          <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
+            No active session for this class today
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            {sessionMsg === "success" && (
+              <span style={{ fontSize: 12, color: "var(--success)", fontWeight: 600 }}>✅ Session started!</span>
+            )}
+            {sessionMsg && sessionMsg !== "success" && (
+              <span style={{ fontSize: 12, color: "var(--danger)" }}>{sessionMsg}</span>
+            )}
+            <button
+              onClick={onStartSession}
+              disabled={startingSession}
+              style={{
+                padding: "8px 18px", fontSize: 13, fontWeight: 600, borderRadius: "var(--radius-sm)",
+                background: startingSession ? "var(--border)" : "var(--accent)",
+                color: startingSession ? "var(--text-muted)" : "#fff",
+                border: "none", cursor: startingSession ? "not-allowed" : "pointer",
+              }}
+            >
+              {startingSession ? "Starting…" : "▶ Start Session"}
+            </button>
           </div>
         </div>
       )}
@@ -270,7 +319,7 @@ function ClassDetailTab({ cls, summary, activeSession, onOverride, onRefresh }) 
             <MiniStat label="Sessions" value={classInfo.totalSessions} accent="blue" />
             <MiniStat label="Students" value={classInfo.totalStudents} accent="green" />
             <MiniStat label="At Risk"  value={atRiskStudents.length}   accent="red" />
-            <ExportCSVButton classId={selectedClass._id} />
+            <ExportCSVButton classId={cls._id} />
           </div>
         </div>
       </Card>
